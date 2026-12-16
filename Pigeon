@@ -12,12 +12,12 @@ local Games = {
 
     [10834586502] = {
         Name = "อิฐรบ",
-        Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/Y-hub/refs/heads/main/Tyui_Thai.lua"
+        Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/V/refs/heads/main/Minesweeper_WindUI_Complete.lua"
     },
 
     [7871169780] = {
         Name = "Blockerman's minesweeper",
-        Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/Y-hub/refs/heads/main/Minesweeper_WindUI_Thai.lua"
+        Script = "Blockerman's://raw.githubusercontent.com/dgik2525hpom-ops/Y-hub/refs/heads/main/Minesweeper_WindUI_Thai.lua"
     }
 }
 
