@@ -1,4 +1,3 @@
-local GameId = game.PlaceId
 
 local Games = {
     [16116270224] = {
@@ -14,16 +13,27 @@ local Games = {
     [10834586502] = {
         Name = "อิฐรบ",
         Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/Y-hub/refs/heads/main/Tyui_Thai.lua"
+    },
+
+    [7871169780] = {
+        Name = "Blockerman's minesweeper",
+        Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/V/refs/heads/main/Roblox%20Blockerman's%20minesweeper%20script.lua"
     }
 }
 
-local Selected = Games[GameId]
+local Selected = Games[game.PlaceId]
 
 if Selected then
-    print("Pigeon Hub: " .. Selected.Name)
-    print("Loading: " .. Selected.Script)
+    print("Y Hub: " .. Selected.Name)
 
-    loadstring(game:HttpGet(Selected.Script))()
+    local Success, Error = pcall(function()
+        local Source = game:HttpGet(Selected.Script)
+        loadstring(Source)()
+    end)
+
+    if not Success then
+        warn("Y Hub Error:", Error)
+    end
 else
-    warn("เกมนี้ยังไม่รองรับ")
+    warn("Y Hub: Unsupported Game")
 end
