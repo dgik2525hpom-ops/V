@@ -2,38 +2,42 @@
 local Games = {
     [16116270224] = {
         Name = "Dandy's World",
-        Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/V/refs/heads/main/dandys-world-load.lua"
+        URL = "https://raw.githubusercontent.com/dgik2525hpom-ops/V/refs/heads/main/dandys-world-load.lua"
     },
 
     [3351674303] = {
         Name = "Driving Empire",
-        Script = "https://raw.githubusercontent.com/ScpGuest666/Random-Roblox-script/refs/heads/main/Roblox%20Blockerman's%20minesweeper%20script"
+        URL = "https://raw.githubusercontent.com/dgik2525hpom-ops/V/refs/heads/main/driving.lua"
     },
 
     [10834586502] = {
         Name = "อิฐรบ",
-        Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/V/refs/heads/main/Minesweeper_WindUI_Complete.lua"
+        URL = "https://raw.githubusercontent.com/dgik2525hpom-ops/Y-hub/refs/heads/main/Tyui_Thai.lua"
     },
 
     [7871169780] = {
         Name = "Blockerman's minesweeper",
-        Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/V/refs/heads/main/dandys-world-load.lua"
+        URL = "https://raw.githubusercontent.com/dgik2525hpom-ops/Y-hub/refs/heads/main/Minesweeper_WindUI_Complete.lua"
     }
 }
 
 local Selected = Games[game.PlaceId]
 
-if Selected then
-    print("Y Hub: " .. Selected.Name)
-
-    local Success, Error = pcall(function()
-        local Source = game:HttpGet(Selected.Script)
-        loadstring(Source)()
-    end)
-
-    if not Success then
-        warn("Y Hub Error:", Error)
-    end
-else
+if not Selected then
     warn("Y Hub: Unsupported Game")
+    return
+end
+
+print("Y Hub Loading:", Selected.Name)
+
+local Success, Result = pcall(function()
+    local Source = game:HttpGet(Selected.URL)
+    assert(type(Source) == "string" and #Source > 0, "Empty script")
+    local Fn = loadstring(Source)
+    assert(Fn, "Compile failed")
+    Fn()
+end)
+
+if not Success then
+    warn("Y Hub Error:", Result)
 end
