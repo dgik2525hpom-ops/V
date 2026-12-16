@@ -1,0 +1,29 @@
+local GameId = game.PlaceId
+
+local Games = {
+    [16116270224] = {
+        Name = "Dandy's World",
+        Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/V/refs/heads/main/dandys-world-load.lua"
+    },
+
+    [3351674303] = {
+        Name = "Driving Empire",
+        Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/V/refs/heads/main/driving.lua"
+    },
+
+    [10834586502] = {
+        Name = "อิฐรบ",
+        Script = "https://raw.githubusercontent.com/dgik2525hpom-ops/Y-hub/refs/heads/main/Tyui_Thai.lua"
+    }
+}
+
+local Selected = Games[GameId]
+
+if Selected then
+    print("Pigeon Hub: " .. Selected.Name)
+    print("Loading: " .. Selected.Script)
+
+    loadstring(game:HttpGet(Selected.Script))()
+else
+    warn("เกมนี้ยังไม่รองรับ")
+end
