@@ -1,0 +1,373 @@
+-- cat hub (WindUI Original UI: Hiker Beam Trail + No Fog + Smooth TP Walk + Numeric Input)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- โหลด WindUI (UI เดิม)
+local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+
+local Window = WindUI:CreateWindow({
+	Title = "cat hub",
+	Icon = "cat",
+	Author = "cat hub",
+	Folder = "cat_hub",
+	Size = UDim2.fromOffset(520, 360),
+	Theme = "Dark",
+})
+
+local MainTab = Window:Tab({ Title = "หน้าหลัก", Icon = "star" })
+local VisualTab = Window:Tab({ Title = "ภาพ & หมอก", Icon = "eye" })
+local PlayerTab = Window:Tab({ Title = "ผู้เล่น", Icon = "user" })
+
+-- ==========================================
+-- 1) เส้นนำทาง (Beam) จากผู้เล่นไปหาคนหลงป่า
+-- ==========================================
+local TrailState = {
+	Enabled = false,
+	Folder = nil,
+	StartPart = nil,
+	EndPart = nil,
+	Beam = nil,
+	Billboard = nil,
+	Label = nil,
+	ShowDistance = true,
+	Conn = nil,
+}
+
+local function destroyTrail()
+	if TrailState.Conn then
+		TrailState.Conn:Disconnect()
+		TrailState.Conn = nil
+	end
+	if TrailState.Folder then
+		TrailState.Folder:Destroy()
+	end
+	TrailState.Folder = nil
+	TrailState.StartPart = nil
+	TrailState.EndPart = nil
+	TrailState.Beam = nil
+	TrailState.Billboard = nil
+	TrailState.Label = nil
+end
+
+local function ensureTrail()
+	if TrailState.Folder and TrailState.Folder.Parent then
+		return
+	end
+
+	local folder = Instance.new("Folder")
+	folder.Name = "CatHub_HikerTrail"
+	folder.Parent = workspace
+
+	local function makeAnchor(name)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.CastShadow = false
+		p.Transparency = 1
+		p.Size = Vector3.new(0.2, 0.2, 0.2)
+		p.Parent = folder
+
+		local att = Instance.new("Attachment")
+		att.Parent = p
+		return p, att
+	end
+
+	local startPart, startAtt = makeAnchor("TrailStart")
+	local endPart, endAtt = makeAnchor("TrailEnd")
+
+	local beam = Instance.new("Beam")
+	beam.Name = "GuideLine"
+	beam.Attachment0 = startAtt
+	beam.Attachment1 = endAtt
+	beam.FaceCamera = true
+	beam.Width0 = 0.45
+	beam.Width1 = 0.45
+	beam.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(90, 235, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 200, 55)),
+	})
+	beam.Transparency = NumberSequence.new(0.15)
+	beam.LightEmission = 0.85
+	beam.TextureMode = Enum.TextureMode.Stretch
+	beam.CurveSize0 = 0
+	beam.CurveSize1 = 0
+	beam.Parent = folder
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Size = UDim2.fromOffset(130, 30)
+	billboard.StudsOffset = Vector3.new(0, 1.8, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Parent = endPart
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = Color3.fromRGB(255, 240, 165)
+	label.TextStrokeTransparency = 0.25
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 14
+	label.Text = ""
+	label.Parent = billboard
+
+	TrailState.Folder = folder
+	TrailState.StartPart = startPart
+	TrailState.EndPart = endPart
+	TrailState.Beam = beam
+	TrailState.Billboard = billboard
+	TrailState.Label = label
+end
+
+local function getNearestHikerPos(originPos)
+	local bestPos, bestDist = nil, math.huge
+	for _, obj in ipairs(CollectionService:GetTagged("Hiker")) do
+		local pos = nil
+		if obj:IsA("Model") then
+			local root = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("Torso") or obj.PrimaryPart
+			pos = (root and root:IsA("BasePart") and root.Position) or obj:GetPivot().Position
+		elseif obj:IsA("BasePart") then
+			pos = obj.Position
+		end
+
+		if pos then
+			local d = (pos - originPos).Magnitude
+			if d < bestDist then
+				bestDist = d
+				bestPos = pos
+			end
+		end
+	end
+	return bestPos, bestDist
+end
+
+local function projectToGround(pos, ignoreList)
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.FilterDescendantsInstances = ignoreList
+
+	local hit = workspace:Raycast(pos + Vector3.new(0, 16, 0), Vector3.new(0, -45, 0), rayParams)
+	if hit then
+		return Vector3.new(pos.X, hit.Position.Y + 0.35, pos.Z)
+	end
+	return Vector3.new(pos.X, pos.Y - 2.2, pos.Z)
+end
+
+local function setTrailEnabled(enabled)
+	TrailState.Enabled = enabled
+	if not enabled then
+		destroyTrail()
+		return
+	end
+
+	ensureTrail()
+	TrailState.Conn = RunService.RenderStepped:Connect(function()
+		local char = LocalPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp or not TrailState.StartPart or not TrailState.EndPart or not TrailState.Beam then
+			return
+		end
+
+		local targetPos, dist = getNearestHikerPos(hrp.Position)
+		if not targetPos then
+			TrailState.Beam.Enabled = false
+			if TrailState.Billboard then TrailState.Billboard.Enabled = false end
+			return
+		end
+
+		local ignoreList = { char, TrailState.Folder }
+		TrailState.StartPart.Position = projectToGround(hrp.Position, ignoreList)
+		TrailState.EndPart.Position = projectToGround(targetPos, ignoreList)
+		TrailState.Beam.Enabled = true
+
+		if TrailState.Billboard and TrailState.Label then
+			TrailState.Billboard.Enabled = TrailState.ShowDistance
+			if TrailState.ShowDistance then
+				TrailState.Label.Text = string.format("Hiker %.0fm", dist)
+			end
+		end
+	end)
+end
+
+MainTab:Toggle({
+	Title = "เส้นนำทางไปหาคนหลงป่า",
+	Default = false,
+	Callback = setTrailEnabled,
+})
+
+MainTab:Toggle({
+	Title = "แสดงระยะห่างปลายเส้น",
+	Default = true,
+	Callback = function(v)
+		TrailState.ShowDistance = v
+	end,
+})
+
+-- ==========================================
+-- 2) ลบหมอก (No Fog + คืนค่าเดิมได้)
+-- ==========================================
+local FogState = {
+	Enabled = false,
+	Conn = nil,
+	Saved = nil,
+}
+
+local function captureLighting()
+	local saved = {
+		FogStart = Lighting.FogStart,
+		FogEnd = Lighting.FogEnd,
+		FogColor = Lighting.FogColor,
+		Atmospheres = {},
+	}
+	for _, inst in ipairs(Lighting:GetDescendants()) do
+		if inst:IsA("Atmosphere") then
+			saved.Atmospheres[inst] = {
+				Density = inst.Density,
+				Haze = inst.Haze,
+				Glare = inst.Glare,
+			}
+		end
+	end
+	return saved
+end
+
+local function applyNoFogOnce()
+	Lighting.FogStart = 1e6
+	Lighting.FogEnd = 1e6
+	for _, inst in ipairs(Lighting:GetDescendants()) do
+		if inst:IsA("Atmosphere") then
+			inst.Density = 0
+			inst.Haze = 0
+			inst.Glare = 0
+		end
+	end
+end
+
+local function restoreLighting()
+	if FogState.Conn then
+		FogState.Conn:Disconnect()
+		FogState.Conn = nil
+	end
+	local saved = FogState.Saved
+	if not saved then return end
+
+	Lighting.FogStart = saved.FogStart
+	Lighting.FogEnd = saved.FogEnd
+	Lighting.FogColor = saved.FogColor
+	for inst, props in pairs(saved.Atmospheres) do
+		if inst and inst.Parent then
+			inst.Density = props.Density
+			inst.Haze = props.Haze
+			inst.Glare = props.Glare
+		end
+	end
+end
+
+VisualTab:Toggle({
+	Title = "ลบหมอก (No Fog)",
+	Default = false,
+	Callback = function(enabled)
+		FogState.Enabled = enabled
+		if not enabled then
+			restoreLighting()
+			return
+		end
+
+		FogState.Saved = captureLighting()
+		applyNoFogOnce()
+		FogState.Conn = RunService.Heartbeat:Connect(function()
+			if FogState.Enabled then
+				applyNoFogOnce()
+			end
+		end)
+	end,
+})
+
+-- ==========================================
+-- 3) TP Walk (นุ่มขึ้น + กรอกตัวเลขความไว)
+-- ==========================================
+local TpWalkState = {
+	Enabled = false,
+	Speed = 9,
+	MinSpeed = 1,
+	MaxSpeed = 40,
+	Conn = nil,
+}
+
+local function setTpWalkEnabled(enabled)
+	TpWalkState.Enabled = enabled
+	if TpWalkState.Conn then
+		TpWalkState.Conn:Disconnect()
+		TpWalkState.Conn = nil
+	end
+	if not enabled then return end
+
+	TpWalkState.Conn = RunService.Heartbeat:Connect(function(dt)
+		if not TpWalkState.Enabled then return end
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hum or not hrp or hum.Health <= 0 then return end
+
+		local moveDir = hum.MoveDirection
+		if moveDir.Magnitude < 0.08 then return end
+
+		local flatDir = Vector3.new(moveDir.X, 0, moveDir.Z)
+		if flatDir.Magnitude < 0.08 then return end
+		local dirUnit = flatDir.Unit
+
+		local spd = TpWalkState.Speed
+		local currentVel = hrp.AssemblyLinearVelocity
+		local targetVel = dirUnit * (hum.WalkSpeed + spd * 0.65)
+		hrp.AssemblyLinearVelocity = Vector3.new(
+			currentVel.X + (targetVel.X - currentVel.X) * math.clamp(dt * 10, 0, 1),
+			currentVel.Y,
+			currentVel.Z + (targetVel.Z - currentVel.Z) * math.clamp(dt * 10, 0, 1)
+		)
+
+		local step = dirUnit * math.min(spd * dt * 0.55, 0.45)
+		local rayParams = RaycastParams.new()
+		rayParams.FilterType = Enum.RaycastFilterType.Exclude
+		rayParams.FilterDescendantsInstances = { char, workspace:FindFirstChild("CatHub_HikerTrail") }
+
+		local wallHit = workspace:Raycast(hrp.Position, dirUnit * 2.2, rayParams)
+		if not wallHit then
+			hrp.CFrame = hrp.CFrame + step
+		end
+	end)
+end
+
+local function applyTpSpeedInput(text)
+	local num = tonumber(text)
+	if not num then return end
+	TpWalkState.Speed = math.clamp(num, TpWalkState.MinSpeed, TpWalkState.MaxSpeed)
+end
+
+PlayerTab:Input({
+	Title = "ความไว TP (1-40)",
+	Value = tostring(TpWalkState.Speed),
+	Placeholder = "9",
+	Callback = applyTpSpeedInput,
+})
+
+PlayerTab:Toggle({
+	Title = "TP Walk",
+	Default = false,
+	Callback = setTpWalkEnabled,
+})
+
+-- ปุ่มปิดทุกอย่างพร้อมกัน (Panic Off)
+MainTab:Button({
+	Title = "ปิดทุกฟีเจอร์ & คืนค่าเดิม",
+	Callback = function()
+		setTrailEnabled(false)
+		FogState.Enabled = false
+		restoreLighting()
+		setTpWalkEnabled(false)
+	end,
+})
